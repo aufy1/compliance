@@ -9,6 +9,8 @@ import DatabaseView from './views/DatabaseView.jsx';
 import PackingView from './views/PackingView.jsx';
 import DocumentsView from './views/DocumentsView.jsx';
 import BackupView from './views/BackupView.jsx';
+import UserManagementView from './views/UserManagementView.jsx';
+import AuditView from './views/AuditView.jsx';
 import RecordEditor from './components/db/RecordEditor.jsx';
 import { Modal, Check } from './components/ui/index.jsx';
 import { btnGhost, btnPrimary } from './components/ui/styles.js';
@@ -102,6 +104,22 @@ function LoginView({ onLogin, initialError }) {
 
 function AuthenticatedApp({ user, onLogout }) {
   const { t } = useI18n();
+  const permissions = new Set(user.permissions || []);
+  const can = permission => permissions.has(permission);
+  const canReadMaterials = can('materials.read');
+  const canWriteMaterials = can('materials.write');
+  const canReadPpwr = can('ppwr.read');
+  const canWritePpwr = can('ppwr.write');
+  const canReadDocuments = can('documents.read');
+  const canWriteDocuments = can('documents.write');
+  const allowedViews = [
+    ...(canReadMaterials ? ['helper', 'db'] : []),
+    ...(canReadMaterials && canReadPpwr ? ['packing'] : []),
+    ...(canReadDocuments ? ['documents'] : []),
+    ...(can('backups.read') ? ['backups'] : []),
+    ...(can('audit.read') ? ['audit'] : []),
+    ...(can('users.manage') ? ['users'] : []),
+  ];
   const [db, setDb] = useState(null);
   const [loadErr, setLoadErr] = useState(null);
   const [view, setViewState] = useState(() => localStorage.getItem('rcdView') || 'helper');
@@ -110,7 +128,12 @@ function AuthenticatedApp({ user, onLogout }) {
   const [toasts, setToasts] = useState([]);
   const [reloadSequence, setReloadSequence] = useState(0);
 
-  const setView = v => { setViewState(v); localStorage.setItem('rcdView', v); };
+  const activeView = allowedViews.includes(view) ? view : allowedViews[0] || 'none';
+  const setView = v => {
+    if (!allowedViews.includes(v)) return;
+    setViewState(v);
+    localStorage.setItem('rcdView', v);
+  };
 
   const notify = useCallback((msg, type = 'ok') => {
     const id = ++nonce;
@@ -119,6 +142,7 @@ function AuthenticatedApp({ user, onLogout }) {
   }, []);
 
   const load = useCallback(async (silent) => {
+    if (!canReadMaterials) return;
     try {
       setDb(await api.meta());
       setReloadSequence(current => current + 1);
@@ -126,7 +150,7 @@ function AuthenticatedApp({ user, onLogout }) {
       if (silent) notify(t('Baza odświeżona z serwera'));
     }
     catch (e) { setLoadErr(e.message); }
-  }, [notify, t]);
+  }, [canReadMaterials, notify, t]);
   const clearDatabase = async () => {
     try {
       const result = await api.clearDb();
@@ -137,6 +161,7 @@ function AuthenticatedApp({ user, onLogout }) {
     }
   };
   useEffect(() => {
+    if (!canReadMaterials) return undefined;
     let active = true;
     api.meta()
       .then(data => {
@@ -148,7 +173,14 @@ function AuthenticatedApp({ user, onLogout }) {
         if (active) setLoadErr(e.message);
       });
     return () => { active = false; };
-  }, []);
+  }, [canReadMaterials]);
+
+  useEffect(() => {
+      if (activeView !== view) {
+        setViewState(activeView);
+        if (activeView !== 'none') localStorage.setItem('rcdView', activeView);
+      }
+  }, [activeView, view]);
 
   /* --- rekordy --- */
   const openEditor = async (key, cachedItem) => {
@@ -171,6 +203,10 @@ function AuthenticatedApp({ user, onLogout }) {
 
   /* --- import całej bazy --- */
   const onImportCsv = async f => {
+    if (!canReadMaterials || !canWriteMaterials) {
+      notify(t('Brak uprawnień do importu materiałów.'), 'error');
+      return;
+    }
     try {
       const built = RCDDB.build(RCDDB.parseCSV(RCDDB.decode(await readBuf(f))), f.name);
       setPending({ db: built, kind: 'csv', name: f.name, keepManual: true });
@@ -179,6 +215,10 @@ function AuthenticatedApp({ user, onLogout }) {
   const onImportJson = async f => {
     try {
       if (f.name.toLocaleLowerCase().endsWith('.zip')) {
+        if (!canReadMaterials || !canWriteMaterials || !canWritePpwr || !canWriteDocuments) {
+          notify(t('Import ZIP wymaga uprawnień do odczytu i zapisu materiałów oraz zapisu PPWR i dokumentów.'), 'error');
+          return;
+        }
         if (!window.confirm(t('Restore the full database and PPWR files from {file}?', { file: f.name }))) return;
         const result = await api.importBackupZip(f);
         setDb(await api.meta());
@@ -187,9 +227,14 @@ function AuthenticatedApp({ user, onLogout }) {
       }
       const d = JSON.parse(new TextDecoder().decode(await readBuf(f)));
       if (!d || typeof d.items !== 'object') throw new Error(t('brak pola "items"'));
+      const kind = f.name.toLocaleLowerCase().includes('ppwr') ? 'ppwr' : 'json';
+      if (kind === 'ppwr' ? (!canReadPpwr || !canWritePpwr) : (!canReadMaterials || !canWriteMaterials)) {
+        notify(t(kind === 'ppwr' ? 'Brak uprawnień do importu PPWR.' : 'Brak uprawnień do importu materiałów.'), 'error');
+        return;
+      }
       setPending({
         db: d,
-        kind: f.name.toLocaleLowerCase().includes('ppwr') ? 'ppwr' : 'json',
+        kind,
         name: f.name,
         keepManual: false,
       });
@@ -198,41 +243,45 @@ function AuthenticatedApp({ user, onLogout }) {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-zinc-950">
-      <Header view={view} setView={setView} meta={db} notify={notify}
+      <Header view={activeView} setView={setView} meta={db} notify={notify}
         user={user} onLogout={() => onLogout().catch(error => notify(error.message, 'error'))}
         onChangePassword={credentials => api.changePassword(credentials)}
         onImportCsv={onImportCsv} onImportJson={onImportJson}
         onReload={() => load(true)} onClearDatabase={clearDatabase} />
 
       <main className="flex-1 min-w-0 md:h-screen md:min-h-0 md:overflow-auto">
-        {!db && !loadErr && <div className="h-full flex items-center justify-center text-zinc-500 gap-2 text-sm"><Loader2 className="animate-spin" size={18} /> {t('Wczytywanie bazy…')}</div>}
-        {loadErr && (
+      {can('materials.read') && !db && !loadErr && <div className="h-full flex items-center justify-center text-zinc-500 gap-2 text-sm"><Loader2 className="animate-spin" size={18} /> {t('Wczytywanie bazy…')}</div>}
+      {can('materials.read') && loadErr && (
           <div className="h-full flex flex-col items-center justify-center gap-3 text-sm">
             <div className="flex items-center gap-2 text-red-300"><AlertTriangle size={18} /> {t('Nie udało się wczytać bazy: {error}', { error: loadErr })}</div>
             <button className={btnGhost} onClick={() => load()}><RefreshCw size={14} /> {t('Spróbuj ponownie')}</button>
           </div>
         )}
-        {db && (
+        {db && can('materials.read') && (
           <>
-            <div className={cx(view !== 'helper' && 'hidden')}>
-              <HelperView onEditRecord={openEditor} onNewRecord={openNew} notify={notify} />
+            <div className={cx(activeView !== 'helper' && 'hidden')}>
+              <HelperView onEditRecord={openEditor} onNewRecord={openNew} canWriteMaterials={canWriteMaterials} notify={notify} />
             </div>
-            {view === 'db' && <DatabaseView db={db} reloadSequence={reloadSequence} onEdit={openEditor} onDelete={quickDelete} onNew={() => openNew()} notify={notify} />}
-            {view === 'packing' && <PackingView db={db} reloadSequence={reloadSequence} onEdit={openEditor} onDelete={quickDelete} onNew={openNew} notify={notify} />}
-            {view === 'documents' && <DocumentsView notify={notify} />}
+              {activeView === 'db' && <DatabaseView db={db} reloadSequence={reloadSequence} onEdit={openEditor} onDelete={quickDelete} onNew={() => openNew()} canWrite={canWriteMaterials} notify={notify} />}
+              {activeView === 'packing' && <PackingView db={db} reloadSequence={reloadSequence} onEdit={openEditor} onNew={openNew} canWriteMaterials={canWriteMaterials} canWritePpwr={canWritePpwr} notify={notify} />}
           </>
         )}
-        {view === 'backups' && <BackupView notify={notify} onImportFile={onImportJson} />}
+        {activeView === 'documents' && <DocumentsView canWrite={canWriteDocuments} notify={notify} />}
+        {activeView === 'backups' && <BackupView canReadMaterials={canReadMaterials} canWriteMaterials={canWriteMaterials} canReadPpwr={canReadPpwr} canWritePpwr={canWritePpwr} canManage={can('backups.manage')} notify={notify} onImportFile={onImportJson} />}
+        {activeView === 'audit' && <AuditView />}
+        {activeView === 'users' && <UserManagementView user={user} notify={notify} />}
+        {activeView === 'none' && <div className="p-8 text-sm text-zinc-400">{t('To konto nie ma przypisanych uprawnień do żadnego widoku.')}</div>}
       </main>
 
-      {editing && db && (
+      {editing && db && can('materials.write') && (
         <RecordEditor key={editing.n} editing={editing} notify={notify}
           onClose={() => setEditing(null)} onSaved={applySaved}
           onDeleted={(key, meta) => applyDeleted(meta)}
-          onOpenExisting={k => openEditor(k)} />
+          onOpenExisting={k => openEditor(k)} canReadDocuments={canReadDocuments}
+          canWriteDocuments={canWriteDocuments} />
       )}
 
-      {pending && db && (
+      {pending && db && can('materials.write') && (
         <ImportDialog pending={pending} current={db} onClose={() => setPending(null)} notify={notify}
           onDone={meta => { setDb({ ...meta }); setPending(null); }} />
       )}

@@ -37,6 +37,7 @@ async function uploadFile(url, file, contentType) {
 
 export const api = {
   currentUser: () => req('GET', '/api/auth/me'),
+  audit: (limit = 100) => req('GET', `/api/audit?limit=${enc(limit)}`),
   login: credentials => req('POST', '/api/auth/login', credentials),
   logout: () => req('POST', '/api/auth/logout'),
   changePassword: credentials => req('POST', '/api/auth/change-password', credentials),
@@ -96,6 +97,12 @@ export const api = {
   listBackups: () => req('GET', '/api/backups'),
   createPostgresBackup: () => req('POST', '/api/backups/postgresql'),
   deleteBackup: name => req('POST', `/api/backups/${enc(name)}/delete`),
+  adminUsers: () => req('GET', '/api/admin/users'),
+  createAdminUser: user => req('POST', '/api/admin/users', user),
+  updateAdminUser: (username, access) => req('POST', `/api/admin/users/${enc(username)}`, access),
+  updateAdminUserPermissions: (username, permissions) => req('POST', `/api/admin/users/${enc(username)}/permissions`, { permissions }),
+  resetAdminUserPassword: (username, password) => req('POST', `/api/admin/users/${enc(username)}/password`, { password }),
+  deleteAdminUser: username => req('POST', `/api/admin/users/${enc(username)}/delete`),
 };
 
 export const backupFileUrl = name => `/api/backups/${enc(name)}`;

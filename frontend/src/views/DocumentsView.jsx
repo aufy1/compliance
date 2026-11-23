@@ -6,7 +6,7 @@ import { DOCUMENT_TYPES, documentAddedAt, documentName, foldDocumentSearch, noti
 import DocumentFormModal from '../components/db/DocumentFormModal.jsx';
 import { btnGhost, btnPrimary, input, panel } from '../components/ui/styles.js';
 
-export default function DocumentsView({ notify }) {
+export default function DocumentsView({ canWrite, notify }) {
   const { t, language } = useI18n();
   const locale = language === 'en' ? 'en-US' : 'pl-PL';
   const fileRef = useRef(null);
@@ -139,15 +139,15 @@ export default function DocumentsView({ notify }) {
           <p className="mt-1 text-sm text-zinc-400">{t('Manage reusable PDFs and search by document or linked material.')}</p>
         </div>
         <button type="button" onClick={refresh} className={btnGhost}><RefreshCw size={14} />{t('Refresh')}</button>
-        <input ref={fileRef} type="file" accept=".pdf,application/pdf" hidden onChange={event => {
+        {canWrite && <input ref={fileRef} type="file" accept=".pdf,application/pdf" hidden onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = '';
           selectFile(file);
-        }} />
-        <button type="button" className={btnPrimary} onClick={() => fileRef.current?.click()}>
+        }} />}
+        {canWrite && <button type="button" className={btnPrimary} onClick={() => fileRef.current?.click()}>
           <Plus size={14} />
           {t('Add PDF')}
-        </button>
+        </button>}
       </header>
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
       <section className={`${panel} space-y-3 p-4`}>
@@ -218,8 +218,10 @@ export default function DocumentsView({ notify }) {
                   </p>
                 </div>
                 <a className="rounded p-2 text-zinc-400 hover:text-white" href={api.documentUrl(document.i)} target="_blank" rel="noreferrer" aria-label={t('Open PDF')}><ExternalLink size={15} /></a>
-                <button type="button" className="rounded p-2 text-zinc-400 hover:text-white" onClick={() => { setEditingDocument(document); setFormError(''); }} aria-label={t('Edit document')} title={t('Edit document')}><Pencil size={15} /></button>
-                <button type="button" className="rounded p-2 text-zinc-400 hover:text-red-300" onClick={() => remove(document)} aria-label={t('Delete document')} title={t('Delete document')}><Trash2 size={15} /></button>
+                {canWrite && <>
+                  <button type="button" className="rounded p-2 text-zinc-400 hover:text-white" onClick={() => { setEditingDocument(document); setFormError(''); }} aria-label={t('Edit document')} title={t('Edit document')}><Pencil size={15} /></button>
+                  <button type="button" className="rounded p-2 text-zinc-400 hover:text-red-300" onClick={() => remove(document)} aria-label={t('Delete document')} title={t('Delete document')}><Trash2 size={15} /></button>
+                </>}
               </li>
             ))}
           </ul>
@@ -227,7 +229,7 @@ export default function DocumentsView({ notify }) {
           <p className="p-5 text-sm text-zinc-400">{t(documents?.length ? 'No documents match the selected search and filters.' : 'No documents in the library yet.')}</p>
         )}
       </section>
-      {(pendingFile || editingDocument) && (
+      {canWrite && (pendingFile || editingDocument) && (
         <DocumentFormModal
           key={editingDocument?.i || pendingFile.name}
           file={pendingFile}

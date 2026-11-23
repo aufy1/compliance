@@ -118,7 +118,14 @@ class PostgresBackupTests(unittest.TestCase):
 
         with (
             mock.patch("main.storage.postgres_enabled", return_value=True),
-            mock.patch("main.storage.get_session_username", return_value="admin"),
+            mock.patch(
+                "main.storage.get_session_identity",
+                return_value={
+                    "username": "admin",
+                    "role": "admin",
+                    "permissions": ["materials.write"],
+                },
+            ),
             mock.patch("main.storage.record_operation"),
             mock.patch("main.ensure_daily_postgres_backup", side_effect=RuntimeError("dump failed")),
         ):

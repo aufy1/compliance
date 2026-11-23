@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
 
 import storage
@@ -70,6 +71,66 @@ database_lock = threading.RLock()
 logger = logging.getLogger(__name__)
 SESSION_COOKIE = "compliance_session"
 SESSION_TTL_HOURS = 12
+
+
+def permission_requirements(path: str, methods: set[str]) -> tuple[str, ...]:
+    if path in {
+        "/api/health",
+        "/api/auth/login",
+        "/api/auth/me",
+        "/api/auth/logout",
+        "/api/auth/change-password",
+    }:
+        return ()
+    if path == "/api/audit":
+        return ("audit.read",)
+    if path.startswith("/api/admin/users/") and path.endswith("/permissions"):
+        return ("roles.manage",)
+    if path.startswith("/api/admin/users"):
+        return ("users.manage",)
+    if path.startswith("/api/backups"):
+        return ("backups.manage" if methods & {"POST", "PUT", "PATCH", "DELETE"} else "backups.read",)
+    if path.startswith("/api/ppwr/items/{key}/files"):
+        if methods & {"POST", "PUT", "PATCH", "DELETE"}:
+            return ("ppwr.write", "documents.write")
+        return ("ppwr.read", "documents.read")
+    if path.startswith("/api/documents") or path.startswith("/api/materials/") and "documents" in path:
+        if methods & {"POST", "PUT", "PATCH", "DELETE"}:
+            return ("documents.write",)
+        return ("documents.read",)
+    if path == "/api/db/import-preview":
+        return ("materials.read",)
+    if path == "/api/db/import-zip":
+        return ("materials.write", "ppwr.write", "documents.write")
+    if path.startswith("/api/ppwr"):
+        return ("ppwr.write" if methods & {"POST", "PUT", "PATCH", "DELETE"} else "ppwr.read",)
+    if path == "/api/meta" or path.startswith("/api/items") or path.startswith("/api/db"):
+        return ("materials.write" if methods & {"POST", "PUT", "PATCH", "DELETE"} else "materials.read",)
+    raise RuntimeError(f"No authorization policy defined for API route {path}.")
+
+
+def missing_permissions(required: tuple[str, ...], granted: set[str]) -> set[str]:
+    return set(required) - granted
+
+
+class PermissionRoute(APIRoute):
+    def get_route_handler(self):
+        original_handler = super().get_route_handler()
+        required_permissions = permission_requirements(self.path, self.methods or set())
+
+        async def authorized_handler(request: Request):
+            missing = missing_permissions(
+                required_permissions,
+                getattr(request.state, "permissions", set()),
+            )
+            if missing:
+                raise HTTPException(403, "Nie masz uprawnień do tej operacji.")
+            return await original_handler(request)
+
+        return authorized_handler
+
+
+app.router.route_class = PermissionRoute
 
 
 @app.on_event("startup")
@@ -126,9 +187,8 @@ async def authenticate_and_audit(request: Request, call_next):
     username = None
     if path not in {"/api/health", "/api/auth/login"}:
         token = request.cookies.get(SESSION_COOKIE)
-        if token:
-            username = storage.get_session_username(_token_hash(token))
-        if not username:
+        identity = storage.get_session_identity(_token_hash(token)) if token else None
+        if not identity:
             response = JSONResponse(
                 status_code=401, content={"detail": "Wymagane jest zalogowanie."}
             )
@@ -139,7 +199,9 @@ async def authenticate_and_audit(request: Request, call_next):
                     or (request.client.host if request.client else None),
                 )
             return response
+        username = identity["username"]
         request.state.username = username
+        request.state.permissions = set(identity["permissions"])
 
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
@@ -234,12 +296,40 @@ async def login(request: Request, response: Response) -> dict:
         path="/",
     )
     response.headers["Cache-Control"] = "no-store"
-    return {"user": {"username": username}}
+    profile = storage.user_profile(username)
+    if profile is None:
+        raise HTTPException(500, "Nie udało się wczytać profilu użytkownika.")
+    return {"user": public_user(profile)}
+
+
+def public_user(profile: dict) -> dict:
+    return {
+        "username": profile["username"],
+        "permissions": sorted(profile["permissions"]),
+    }
+
+
+def validated_permissions(permissions: object) -> list[str]:
+    if (
+        not isinstance(permissions, list)
+        or any(
+            not isinstance(permission, str) or permission not in storage.PERMISSIONS
+            for permission in permissions
+        )
+        or len(permissions) != len(set(permissions))
+    ):
+        raise HTTPException(400, "Lista uprawnień zawiera nieprawidłowe wartości.")
+    return permissions
 
 
 @app.get("/api/auth/me")
 def current_user(request: Request) -> dict:
-    return {"user": {"username": request.state.username}}
+    return {
+        "user": {
+            "username": request.state.username,
+            "permissions": sorted(request.state.permissions),
+        }
+    }
 
 
 @app.post("/api/auth/change-password")
@@ -288,6 +378,101 @@ def logout(request: Request, response: Response) -> dict:
 @app.get("/api/audit")
 def get_audit_log(limit: int = Query(default=100, ge=1, le=500)) -> dict:
     return {"operations": storage.list_operations(limit)}
+
+
+@app.get("/api/admin/users")
+def admin_list_users() -> dict:
+    return {"users": storage.list_users()}
+
+
+@app.post("/api/admin/users", status_code=201)
+async def admin_create_user(request: Request) -> dict:
+    body = await read_json_body(request)
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("username"), str)
+        or not isinstance(body.get("password"), str)
+    ):
+        raise HTTPException(400, "Podaj nazwę i hasło użytkownika.")
+    username = body["username"].strip()
+    password = body["password"]
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{1,80}", username):
+        raise HTTPException(400, "Nazwa użytkownika ma nieprawidłowy format.")
+    if not 12 <= len(password) <= 256:
+        raise HTTPException(400, "Hasło musi mieć od 12 do 256 znaków.")
+    permissions = validated_permissions(
+        body.get("permissions", list(storage.DEFAULT_USER_PERMISSIONS))
+    )
+    password_hash = request.app.state.authentication_provider.password_hasher.hash(
+        password
+    )
+    if not storage.create_user(username, password_hash, permissions):
+        raise HTTPException(409, "Użytkownik o tej nazwie już istnieje.")
+    profile = storage.user_profile(username)
+    if profile is None:
+        raise HTTPException(500, "Nie udało się wczytać utworzonego użytkownika.")
+    return {"user": {**public_user(profile), "enabled": profile["enabled"]}}
+
+
+@app.post("/api/admin/users/{username}")
+@app.put("/api/admin/users/{username}")
+async def admin_update_user(username: str, request: Request) -> dict:
+    body = await read_json_body(request)
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("enabled"), bool)
+    ):
+        raise HTTPException(400, "Podaj prawidłowy status konta.")
+    try:
+        updated = storage.update_user_access(username, body["enabled"])
+    except storage.LastAccessManagerError as error:
+        raise HTTPException(409, str(error)) from error
+    if not updated:
+        raise HTTPException(404, "Nie znaleziono użytkownika.")
+    return {"user": storage.user_profile(username)}
+
+
+@app.post("/api/admin/users/{username}/permissions")
+async def admin_update_user_permissions(username: str, request: Request) -> dict:
+    body = await read_json_body(request)
+    permissions = validated_permissions(
+        body.get("permissions") if isinstance(body, dict) else None
+    )
+    try:
+        updated = storage.update_user_permissions(username, permissions)
+    except storage.LastAccessManagerError as error:
+        raise HTTPException(409, str(error)) from error
+    if not updated:
+        raise HTTPException(404, "Nie znaleziono użytkownika.")
+    return {"user": storage.user_profile(username)}
+
+
+@app.post("/api/admin/users/{username}/password")
+async def admin_reset_user_password(username: str, request: Request) -> dict:
+    body = await read_json_body(request)
+    password = body.get("password") if isinstance(body, dict) else None
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        raise HTTPException(400, "Hasło musi mieć od 12 do 256 znaków.")
+    password_hash = request.app.state.authentication_provider.password_hasher.hash(
+        password
+    )
+    if not storage.set_user_password(username, password_hash):
+        raise HTTPException(404, "Nie znaleziono użytkownika.")
+    return {"username": username, "passwordReset": True}
+
+
+@app.post("/api/admin/users/{username}/delete")
+@app.delete("/api/admin/users/{username}")
+def admin_delete_user(username: str, request: Request) -> dict:
+    if username == request.state.username:
+        raise HTTPException(400, "Nie możesz usunąć własnego konta.")
+    try:
+        deleted = storage.delete_user(username)
+    except storage.LastAccessManagerError as error:
+        raise HTTPException(409, str(error)) from error
+    if not deleted:
+        raise HTTPException(404, "Nie znaleziono użytkownika.")
+    return {"username": username, "deleted": True}
 
 
 def utc_now() -> str:

@@ -18,7 +18,7 @@ const PRESET_BTNS = [
 ];
 const load = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } };
 
-export default function HelperView({ onEditRecord, onNewRecord, notify }) {
+export default function HelperView({ onEditRecord, onNewRecord, canWriteMaterials, notify }) {
   const { t } = useI18n();
   const [sel, setSel] = useState(() => new Set(load().sel || []));
   const [bomBy, setBomBy] = useState(() => load().bom || {});
@@ -54,7 +54,7 @@ export default function HelperView({ onEditRecord, onNewRecord, notify }) {
 
   return (
     <div className="max-w-[1600px] mx-auto p-4 md:p-6 space-y-4">
-      <BomPanel sel={sel} onApply={applyBom} onAddCrit={addCrit} onEditRecord={onEditRecord} onNewRecord={onNewRecord} notify={notify} />
+      <BomPanel sel={sel} onApply={applyBom} onAddCrit={addCrit} onEditRecord={onEditRecord} onNewRecord={onNewRecord} canWriteMaterials={canWriteMaterials} notify={notify} />
 
       <section ref={groupsRef} className={cx(panel, 'p-3 flex flex-wrap gap-2 items-center scroll-mt-4')}>
         <span className="text-xs font-semibold text-zinc-400 mr-1 uppercase tracking-wider">{t('Profil')}</span>

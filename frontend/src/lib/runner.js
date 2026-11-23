@@ -1,4 +1,4 @@
-function runner(CFG){ (async()=>{
+export function runner(CFG){ (async()=>{
   const N=s=>(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const KEYS=[['rohsamendments','rohs2'],['rohsrestrictions','rohs'],['reachrestrictions','reach67'],['persistentorganicpollutants','pops'],['otherrestricted','other'],['persistentbioaccumulative','tsca'],['batteryrestrictions','battery'],['reachcandidatelist','svhc'],['bomcheckpfas','pfas'],['criticalrawmaterials','crm'],['californiaproposition65','prop65'],['substanceofconcern','soc'],['industryrestricted','industry'],['packaging','packaging']];
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));

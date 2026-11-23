@@ -20,7 +20,7 @@ const SRC_DESC = {
 };
 const shortName = id => (BY_ID[id] ? BY_ID[id].n.split(' – ')[0].split(' (')[0] : id);
 
-export default function BomPanel({ sel, onApply, onAddCrit, onEditRecord, onNewRecord, notify }) {
+export default function BomPanel({ sel, onApply, onAddCrit, onEditRecord, onNewRecord, canWriteMaterials, notify }) {
   const { t, language } = useI18n();
   const [open, setOpen] = useState(() => localStorage.getItem(BOMOPEN) === '1');
   const [text, setText] = useState('');
@@ -135,13 +135,15 @@ export default function BomPanel({ sel, onApply, onAddCrit, onEditRecord, onNewR
 
                 {P.nf.length > 0 && (
                   <div className="text-xs bg-red-500/5 border border-red-500/30 rounded-lg p-2.5">
-                    <div className="font-semibold text-red-300 mb-1.5">{t('Nie znaleziono w bazie – kliknij, aby dodać rekord:')}</div>
+                    <div className="font-semibold text-red-300 mb-1.5">{t(canWriteMaterials ? 'Nie znaleziono w bazie – kliknij, aby dodać rekord:' : 'Nie znaleziono w bazie:')}</div>
                     <div className="flex flex-wrap gap-1.5">
                       {P.nf.map(x => (
-                        <button key={x} onClick={() => onNewRecord({ i: x })} title={t('Dodaj nowy rekord z tym ITEM')}
-                          className="inline-flex items-center gap-1 font-mono text-[11px] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-indigo-500 rounded-md px-2 py-0.5 text-zinc-300">
-                          <Plus size={11} className="text-indigo-400" />{x}
-                        </button>
+                        canWriteMaterials
+                          ? <button key={x} onClick={() => onNewRecord({ i: x })} title={t('Dodaj nowy rekord z tym ITEM')}
+                            className="inline-flex items-center gap-1 font-mono text-[11px] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-indigo-500 rounded-md px-2 py-0.5 text-zinc-300">
+                            <Plus size={11} className="text-indigo-400" />{x}
+                          </button>
+                          : <span key={x} className="inline-flex items-center gap-1 font-mono text-[11px] rounded-md px-2 py-0.5 text-zinc-300">{x}</span>
                       ))}
                     </div>
                   </div>
@@ -189,7 +191,7 @@ export default function BomPanel({ sel, onApply, onAddCrit, onEditRecord, onNewR
                   <div className="max-h-96 overflow-auto">
                     <table className="w-full text-xs">
                       <thead className="bg-zinc-900 sticky top-0 text-zinc-500">
-                        <tr className="text-left"><th className="px-2 py-1.5">ITEM</th><th className="px-2 py-1.5">{t('Opis (DESC)')}</th><th className="px-2 py-1.5">{t('Substancje')}</th><th className="px-2 py-1.5">{t('RoHS wyj.')}</th><th className="px-2 py-1.5">{t('Braki')}</th><th /></tr>
+                        <tr className="text-left"><th className="px-2 py-1.5">ITEM</th><th className="px-2 py-1.5">{t('Opis (DESC)')}</th><th className="px-2 py-1.5">{t('Substancje')}</th><th className="px-2 py-1.5">{t('RoHS wyj.')}</th><th className="px-2 py-1.5">{t('Braki')}</th>{canWriteMaterials && <th />}</tr>
                       </thead>
                       <tbody>
                         {A.rows.map(r => (
@@ -208,7 +210,7 @@ export default function BomPanel({ sel, onApply, onAddCrit, onEditRecord, onNewR
                             </div></td>
                             <td className="px-2 py-1.5 whitespace-nowrap">{(r.it.ex || []).join(', ')}</td>
                             <td className="px-2 py-1.5"><div className="flex flex-wrap gap-0.5">{(r.it.u || []).map(k => <Chip key={k}>{UL[k]}</Chip>)}</div></td>
-                            <td className="px-2 py-1.5"><button onClick={() => onEditRecord(r.f.k)} title={t('Edytuj rekord')} className="p-1 rounded text-zinc-500 hover:text-indigo-300 hover:bg-zinc-800"><Pencil size={13} /></button></td>
+                            {canWriteMaterials && <td className="px-2 py-1.5"><button onClick={() => onEditRecord(r.f.k)} title={t('Edytuj rekord')} className="p-1 rounded text-zinc-500 hover:text-indigo-300 hover:bg-zinc-800"><Pencil size={13} /></button></td>}
                           </tr>
                         ))}
                       </tbody>

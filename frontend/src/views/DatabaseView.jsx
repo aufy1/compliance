@@ -52,7 +52,7 @@ const FILTER_COLUMNS = {
   },
 };
 
-export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onNew, notify }) {
+export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onNew, canWrite, notify }) {
   const { t, language } = useI18n();
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState(() => Object.fromEntries(
@@ -322,9 +322,9 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
               <X size={14} /> {t('Wyczyść filtry')}
             </button>
           )}
-          <button type="button" className={`${btnPrimary} shrink-0`} onClick={onNew}>
+          {canWrite && <button type="button" className={`${btnPrimary} shrink-0`} onClick={onNew}>
             <Plus size={15} /> {t('Nowy rekord')}
-          </button>
+          </button>}
           <button type="button" className={`${btnGhost} shrink-0`} onClick={() => setBatchReportOpen(true)}>
             <ClipboardList size={15} /> {t('Batch statuses')}
           </button>
@@ -338,7 +338,7 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
       {openFilter && createPortal(
         <div
           ref={filterPopupRef}
-          className="fixed z-[100] rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-2xl shadow-black/50"
+          className="fixed z-40 rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-2xl shadow-black/50"
           style={{ top: openFilter.top, left: openFilter.left }}
         >
           {filterControl(openFilter.key)}
@@ -365,7 +365,7 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
             </thead>
             <tbody>
               {view.map(({ k, it }) => (
-                <tr key={k} onClick={() => onEdit(k, it)} className="border-t border-zinc-800/70 align-top hover:bg-zinc-800/40 cursor-pointer group">
+                <tr key={k} onClick={canWrite ? () => onEdit(k, it) : undefined} className={cx('border-t border-zinc-800/70 align-top group', canWrite && 'hover:bg-zinc-800/40 cursor-pointer')}>
                   <td className="px-3 py-2 font-mono whitespace-nowrap text-zinc-100">
                     <div className="flex items-center gap-1.5">{it.i}{it.mod && <span title={`${t('zmieniony ręcznie')} ${new Date(it.mod).toLocaleString(language === 'en' ? 'en-US' : 'pl-PL')}${it.updatedBy ? ` · ${t('Ostatnio edytował: {username}', { username: it.updatedBy })}` : ''}`}><PenLine size={12} className="text-indigo-400" /></span>}</div>
                     {(it.al || []).length > 0 && <div className="text-[10px] text-zinc-500" title={it.al.join(', ')}>{t('alias:')} {it.al[0]}{it.al.length > 1 ? ` +${it.al.length - 1}` : ''}</div>}
@@ -391,10 +391,10 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
                   </div></td>
                   <td className="px-3 py-2"><div className="flex flex-wrap gap-0.5">{(it.u || []).map(u => <Chip key={u}>{UL[u]}</Chip>)}</div></td>
                   <td className="px-3 py-2 whitespace-nowrap text-right">
-                    <span className="inline-flex gap-1 opacity-40 group-hover:opacity-100 transition-opacity">
+                    {canWrite && <span className="inline-flex gap-1 opacity-40 group-hover:opacity-100 transition-opacity">
                       <button onClick={e => { e.stopPropagation(); onEdit(k, it); }} title={t('Edytuj')} className="p-1.5 rounded-md text-zinc-400 hover:text-indigo-300 hover:bg-zinc-800"><Pencil size={13} /></button>
                       <button onClick={e => { e.stopPropagation(); onDelete(k, it); }} title={t('Usuń')} className="p-1.5 rounded-md text-zinc-400 hover:text-red-300 hover:bg-red-500/10"><Trash2 size={13} /></button>
-                    </span>
+                    </span>}
                   </td>
                 </tr>
               ))}

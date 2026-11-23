@@ -7,7 +7,7 @@ import { fold } from '../../lib/utils.js';
 import { btnGhost, input } from '../ui/styles.js';
 import DocumentFormModal from './DocumentFormModal.jsx';
 
-export default function MaterialDocuments({ materialKey, notify }) {
+export default function MaterialDocuments({ materialKey, canWrite, notify }) {
   const { t, language } = useI18n();
   const locale = language === 'en' ? 'en-US' : 'pl-PL';
   const fileRef = useRef(null);
@@ -168,10 +168,10 @@ export default function MaterialDocuments({ materialKey, notify }) {
                   </span>
                 </span>
                 <span className="shrink-0 text-zinc-500">{t('Linked to {count} materials', { count: document.materials.length })}</span>
-                <button type="button" className={btnGhost} disabled={busy} onClick={() => link(document.i)}>
+                {canWrite && <button type="button" className={btnGhost} disabled={busy} onClick={() => link(document.i)}>
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
                   {t('Link document')}
-                </button>
+                </button>}
               </li>
             ))}
           </ul>
@@ -181,7 +181,7 @@ export default function MaterialDocuments({ materialKey, notify }) {
       ) : (
         <p className="text-[11px] text-zinc-500">{t('Type to search the document library.')}</p>
       )}
-      <div className="flex">
+      {canWrite && <div className="flex">
         <input
           ref={fileRef}
           type="file"
@@ -197,7 +197,7 @@ export default function MaterialDocuments({ materialKey, notify }) {
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
           {t('Upload PDF')}
         </button>
-      </div>
+      </div>}
       {documents.length ? (
         <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
           {documents.map(document => (
@@ -213,15 +213,17 @@ export default function MaterialDocuments({ materialKey, notify }) {
                 </span>
               </span>
               <a className="rounded p-1 text-zinc-400 hover:text-white" href={api.documentUrl(document.i)} target="_blank" rel="noreferrer" aria-label={t('Open PDF')}><ExternalLink size={14} /></a>
-              <button type="button" className="rounded p-1 text-zinc-400 hover:text-indigo-300" onClick={() => setEditingDocument(document)} disabled={busy} aria-label={t('Edit document')} title={t('Edit document')}><Pencil size={14} /></button>
-              <button type="button" className="rounded p-1 text-zinc-400 hover:text-red-300" onClick={() => unlink(document)} disabled={busy} aria-label={t('Unlink document')} title={t('Unlink document')}><Trash2 size={14} /></button>
+              {canWrite && <>
+                <button type="button" className="rounded p-1 text-zinc-400 hover:text-indigo-300" onClick={() => setEditingDocument(document)} disabled={busy} aria-label={t('Edit document')} title={t('Edit document')}><Pencil size={14} /></button>
+                <button type="button" className="rounded p-1 text-zinc-400 hover:text-red-300" onClick={() => unlink(document)} disabled={busy} aria-label={t('Unlink document')} title={t('Unlink document')}><Trash2 size={14} /></button>
+              </>}
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-[11px] text-zinc-600">{t('No documents linked to this material.')}</p>
       )}
-      {(pendingFile || editingDocument) && (
+      {canWrite && (pendingFile || editingDocument) && (
         <DocumentFormModal
           key={editingDocument?.i || pendingFile.name}
           file={pendingFile}

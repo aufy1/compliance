@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Check as CheckIcon, Bookmark, Lightbulb, Terminal, List, Settings2 } from 'lucide-react';
-import runnerSrc from '../../lib/runner.js?raw';
+import { runner } from '../../lib/runner.js';
 import { targets, bySection, listText } from '../../lib/rcd.js';
 import { BY_ID, SECCOL } from '../../lib/substances.js';
 import { SECSTYLE, cx, copyText } from '../../lib/utils.js';
@@ -31,7 +31,7 @@ export default function Generator({ sel }) {
       return target;
     });
     const cfg = { ...o, targets };
-    return '(' + runnerSrc.trim() + ')(' + JSON.stringify(cfg) + ');';
+    return '(' + runner.toString() + ')(' + JSON.stringify(cfg) + ');';
   }, [o, T]);
   const bmUrl = 'javascript:' + encodeURIComponent(code);
   const out = tab === 'script' ? code : tab === 'bm' ? bmUrl : listText(S, language);

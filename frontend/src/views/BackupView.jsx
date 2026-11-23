@@ -6,7 +6,7 @@ import { btnGhost, btnPrimary, panel } from '../components/ui/styles.js';
 import { useI18n } from '../lib/i18n-context.js';
 import { reachCompliance } from '../lib/rcd.js';
 
-export default function BackupView({ notify, onImportFile }) {
+export default function BackupView({ canReadMaterials, canWriteMaterials, canReadPpwr, canWritePpwr, canManage, notify, onImportFile }) {
   const { t, language } = useI18n();
   const [backups, setBackups] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -122,9 +122,10 @@ export default function BackupView({ notify, onImportFile }) {
 
       <section className={`${panel} mb-5 flex flex-wrap items-center gap-3 p-4`}>
         <span className="mr-auto text-sm font-medium text-zinc-200">{t('Eksport tabeli materiałów:')}</span>
-        <button type="button" onClick={downloadDatabaseCsv} className={btnGhost}>
+        {canReadMaterials && <button type="button" onClick={downloadDatabaseCsv} className={btnGhost}>
           <FileSpreadsheet size={15} /> CSV
-        </button>
+        </button>}
+        {((canReadMaterials && canWriteMaterials) || (canReadPpwr && canWritePpwr)) && <>
         <input ref={importRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = '';
@@ -133,6 +134,7 @@ export default function BackupView({ notify, onImportFile }) {
         <button type="button" onClick={() => importRef.current?.click()} className={btnGhost}>
           <Upload size={15} /> {t('Import JSON / ZIP')}
         </button>
+        </>}
       </section>
 
       <section className={`${panel} overflow-hidden`}>
@@ -142,10 +144,10 @@ export default function BackupView({ notify, onImportFile }) {
             {t('Zapisane kopie')}
             {backups && <span className="text-xs font-normal text-zinc-500">({backups.length})</span>}
           </div>
-          <button type="button" onClick={makePostgresBackup} disabled={busy} className={btnPrimary}>
+          {canManage && <button type="button" onClick={makePostgresBackup} disabled={busy} className={btnPrimary}>
             {busy ? <Loader2 size={15} className="animate-spin" /> : <Database size={15} />}
             {t('Utwórz kopię PostgreSQL')}
-          </button>
+          </button>}
         </div>
         {backups === null && (
           <div className="flex items-center gap-2 p-5 text-sm text-zinc-400">
@@ -173,7 +175,7 @@ export default function BackupView({ notify, onImportFile }) {
                   <a href={backupFileUrl(backup.name)} download aria-label={`${t('Pobierz kopię')} ${backup.name}`} className={btnGhost}>
                     <Download size={14} /> <span className="hidden sm:inline">{t('Pobierz')}</span>
                   </a>
-                  <button
+                  {canManage && <button
                     type="button"
                     onClick={() => deleteBackup(backup)}
                     disabled={deleting !== null}
@@ -184,7 +186,7 @@ export default function BackupView({ notify, onImportFile }) {
                     {deleting === backup.name
                       ? <Loader2 size={14} className="animate-spin" />
                       : <Trash2 size={14} />}
-                  </button>
+                  </button>}
                 </div>
               </li>
             ))}

@@ -19,7 +19,7 @@ const toForm = (item, material) => ({
   h: item?.h || 'u',
 });
 
-export default function PackingView({ db, reloadSequence, onEdit, onNew, notify }) {
+export default function PackingView({ db, reloadSequence, onEdit, onNew, canWriteMaterials, canWritePpwr, notify }) {
   const { language, t } = useI18n();
   const [data, setData] = useState(null);
   const [documents, setDocuments] = useState(null);
@@ -141,9 +141,9 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
           <h1 className="flex items-center gap-2 text-lg font-semibold text-zinc-100"><Package size={19} className="text-indigo-300" />{t('Packing materials')}</h1>
           <p className="mt-1 text-xs text-zinc-500">{t('PPWR information is stored separately and linked to each material ITEM.')}</p>
         </div>
-        <button type="button" className={btnPrimary} onClick={() => onNew({ packing: true })}>
+        {canWriteMaterials && <button type="button" className={btnPrimary} onClick={() => onNew({ packing: true })}>
           <Package size={14} /> {t('New packaging material')}
-        </button>
+        </button>}
       </header>
 
       <div className="flex max-w-3xl flex-col gap-2 sm:flex-row">
@@ -194,7 +194,7 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
                   })}
                   {item.sup && <span className="ml-auto hidden max-w-48 truncate text-xs text-zinc-500 sm:block">{item.sup}</span>}
                 </button>
-                <button type="button" className={`${btnGhost} shrink-0 py-1.5`} onClick={() => onEdit(key, item)}>{t('Edit material')}</button>
+                {canWriteMaterials && <button type="button" className={`${btnGhost} shrink-0 py-1.5`} onClick={() => onEdit(key, item)}>{t('Edit material')}</button>}
               </div>
 
               {isExpanded && (
@@ -216,15 +216,15 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <label className="space-y-1 text-xs text-zinc-400">
                       <span>{t('Packaging type')}</span>
-                      <input className={input} value={form.t} onChange={event => setField(key, 't', event.target.value)} placeholder={t('e.g. flexible, rigid')} />
+                      <input className={input} disabled={!canWritePpwr} value={form.t} onChange={event => setField(key, 't', event.target.value)} placeholder={t('e.g. flexible, rigid')} />
                     </label>
                     <label className="space-y-1 text-xs text-zinc-400">
                       <span>{t('Packaging weight')} (g)</span>
-                      <input className={input} type="number" min="0" step="any" value={form.w} onChange={event => setField(key, 'w', event.target.value)} />
+                      <input className={input} disabled={!canWritePpwr} type="number" min="0" step="any" value={form.w} onChange={event => setField(key, 'w', event.target.value)} />
                     </label>
                     <label className="space-y-1 text-xs text-zinc-400">
                       <span>{t('MFG')}</span>
-                      <input className={input} list="packing-mfg-options" value={form.m} onChange={event => setField(key, 'm', event.target.value)} placeholder={t('Search or enter manufacturer')} />
+                      <input className={input} disabled={!canWritePpwr} list="packing-mfg-options" value={form.m} onChange={event => setField(key, 'm', event.target.value)} placeholder={t('Search or enter manufacturer')} />
                     </label>
                     <fieldset className="space-y-2">
                       <legend className="mb-1 text-xs text-zinc-400">{t('Packaging stage')}</legend>
@@ -232,7 +232,7 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
                         {STAGES.map(({ key: stage, label, Icon }) => {
                           const checked = form.s.includes(stage);
                           return (
-                            <button key={stage} type="button" aria-pressed={checked} onClick={() => setField(key, 's', checked ? form.s.filter(value => value !== stage) : [...form.s, stage])}
+                            <button key={stage} type="button" disabled={!canWritePpwr} aria-pressed={checked} onClick={() => setField(key, 's', checked ? form.s.filter(value => value !== stage) : [...form.s, stage])}
                               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs transition-colors ${checked ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'}`}>
                               <Icon size={15} />{t(label)}
                             </button>
@@ -242,7 +242,7 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
                     </fieldset>
                     <label className="space-y-1 text-xs text-zinc-400">
                       <span>{t('Heavy metals compliance')}</span>
-                      <select className={input} value={form.h} onChange={event => setField(key, 'h', event.target.value)}>
+                      <select className={input} disabled={!canWritePpwr} value={form.h} onChange={event => setField(key, 'h', event.target.value)}>
                         <option value="u">{t('Not assessed')}</option>
                         <option value="c">{t('Compliant')}</option>
                         <option value="n">{t('Non-compliant')}</option>
@@ -250,12 +250,12 @@ export default function PackingView({ db, reloadSequence, onEdit, onNew, notify 
                     </label>
                   </div>
 
-                  <div className="mt-3 flex justify-end">
+                  {canWritePpwr && <div className="mt-3 flex justify-end">
                     <button type="button" className={btnPrimary} onClick={() => save(key)} disabled={saving.has(key)}>
                       {saving.has(key) ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                       {saving.has(key) ? t('Zapisywanie…') : t('Save PPWR data')}
                     </button>
-                  </div>
+                  </div>}
                   {errors[key] && <p role="alert" className="mt-2 text-xs text-red-300">{errors[key]}</p>}
                 </div>
               )}

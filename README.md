@@ -15,6 +15,7 @@ Tool for preparing BOMcheck RCD responses (RoHS, REACH/SVHC, PFAS, Prop 65, TSCA
   - Legacy JSON or ZIP files can still be imported; imported records are written to PostgreSQL.
 - **Packing materials / PPWR** – mark existing material records as packing materials, search them, and expand a record to edit its packaging type, weight, manufacturer, multiple packaging stages, and heavy-metals compliance status.
 - **PDF document library** – manage shared PDFs separately from PPWR and link multiple documents to any material from its material editor. The library supports search by document name, ITEM, and material description. Uploading identical PDF contents reuses the existing document; removing a material link does not delete the library document. Renaming updates the shared document name everywhere, while deleting a library document removes all its links.
+- **Per-user permissions** – access is assigned directly to each account for materials, PPWR, documents, backups, audit log, user management, and ACL management. Existing accounts inherit their current role permissions during migration; new accounts start with the standard data permissions. At least one enabled account must retain both user-management and ACL-management permissions.
 - **JSON/ZIP import** – JSON requests are limited to 64 MB; ZIP backups are limited to 100 MB (300 MB unpacked). The app's Nginx allows 110 MB requests. An external reverse proxy must allow at least `client_max_body_size 110m;` for ZIP uploads to reach the app.
 
 ## Run with Docker
@@ -36,9 +37,11 @@ Compose runs PostgreSQL (`compl-postgres`), FastAPI (`compl-backend`), the Vite 
 
 On first startup, existing material, PPWR, PDF metadata, and material-document link JSON files in `./rcd-data` are imported transactionally into PostgreSQL. The source files are left untouched; existing database rows are never overwritten by the import. Existing PPWR-attached PDFs are migrated automatically to the shared document library on first access. Application records and document metadata are persisted in PostgreSQL; PDF bytes and compressed PostgreSQL backups remain in `./rcd-data`. PDF downloads go through the authenticated API.
 
-Write requests are recorded in PostgreSQL's `app_audit_log` (actor, route, HTTP method/status, timestamp, and client IP; request bodies and credentials are not stored). Signed-in users can read recent entries at `GET /api/audit?limit=100` (1–500 entries).
+Write requests are recorded in PostgreSQL's `app_audit_log` (actor, route, HTTP method/status, timestamp, and client IP; request bodies and credentials are not stored). Users with `audit.read` can review recent entries in **Operation log** or at `GET /api/audit?limit=100` (1–500 entries).
 
 Authentication currently uses the local account behind a provider interface. Active Directory/LDAP or OIDC is not enabled until its directory/identity-provider details are available. The initial local account is not deleted or replaced on later starts.
+
+Application permissions are stored per user and enforced by API routes independently of frontend visibility. Account managers can create, disable, reset, and delete accounts; ACL managers can edit each account's permissions. At least one enabled account must retain both user-management and ACL-management permissions to prevent administrative lockout.
 
 Users can change their password in **Settings** by providing the current password and a new password of at least 12 characters. Other active sessions for that account are revoked after a successful change. Material creates and edits record the signed-in username in `updatedBy`; legacy records without this field remain valid.
 
@@ -56,7 +59,7 @@ docker compose up --build         # frontend with hot reload; open http://localh
 backend/   main.py (FastAPI), auth_provider.py, storage.py (PostgreSQL + legacy JSON migration), seed/rcd_material_db.json
 frontend/  React + Vite + Tailwind v4 + lucide-react
   src/lib/        substances.js (RCD mapping), rcddb.js (CSV parser/classifier), runner.js (BOMcheck script), rcd.js
-  src/views/      HelperView (questionnaire), DatabaseView (database), DocumentsView (PDFs), BackupView (backups)
+  src/views/      HelperView (questionnaire), DatabaseView (database), PackingView (PPWR), DocumentsView (PDFs), BackupView (backups), AuditView (audit), UserManagementView (per-user ACL)
   src/components/ Header, helper/*, db/RecordEditor and MaterialDocuments, ui/*
 nginx/     reverse proxy /api → FastAPI and / → Vite
 ```

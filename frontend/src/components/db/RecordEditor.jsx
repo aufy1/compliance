@@ -39,7 +39,7 @@ const SectionTitle = ({ children, right }) => (
   </div>
 );
 
-export default function RecordEditor({ editing, onClose, onSaved, onDeleted, onOpenExisting, notify }) {
+export default function RecordEditor({ editing, onClose, onSaved, onDeleted, onOpenExisting, canReadDocuments, canWriteDocuments, notify }) {
   const { t: tr, language } = useI18n();
   const isNew = !editing.key;
   const [f, setF] = useState(() => toForm(editing.item));
@@ -295,8 +295,10 @@ export default function RecordEditor({ editing, onClose, onSaved, onDeleted, onO
           </label>
         </div>
 
-        <SectionTitle>{tr('Documents')}</SectionTitle>
-        <MaterialDocuments materialKey={editing.key} notify={notify} />
+        {canReadDocuments && <>
+          <SectionTitle>{tr('Documents')}</SectionTitle>
+          <MaterialDocuments materialKey={editing.key} canWrite={canWriteDocuments} notify={notify} />
+        </>}
 
         <datalist id="dl-sup">{lists.sup.map(v => <option key={v} value={v} />)}</datalist>
         <datalist id="dl-r">{lists.r.map(v => <option key={v} value={v} />)}</datalist>
