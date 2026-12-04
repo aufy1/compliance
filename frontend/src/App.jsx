@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, AlertTriangle, CheckCircle2, XCircle, Upload, RefreshCw } from 'lucide-react';
 import { api } from './api.js';
 import RCDDB from './lib/rcddb.js';
@@ -127,6 +127,8 @@ function AuthenticatedApp({ user, onLogout }) {
   const [pending, setPending] = useState(null);       // import do potwierdzenia
   const [toasts, setToasts] = useState([]);
   const [reloadSequence, setReloadSequence] = useState(0);
+  const [openingItem, setOpeningItem] = useState(null);
+  const openRequestSequence = useRef(0);
 
   const activeView = allowedViews.includes(view) ? view : allowedViews[0] || 'none';
   const setView = v => {
@@ -184,14 +186,28 @@ function AuthenticatedApp({ user, onLogout }) {
 
   /* --- rekordy --- */
   const openEditor = async (key, cachedItem) => {
+    const request = ++openRequestSequence.current;
+    if (cachedItem) {
+      setOpeningItem(null);
+      setEditing({ key, item: cachedItem, n: ++nonce });
+      return;
+    }
+    setOpeningItem(key);
     try {
-      const item = cachedItem || (await api.itemByKey(key)).item;
+      const item = (await api.itemByKey(key)).item;
+      if (request !== openRequestSequence.current) return;
       setEditing({ key, item, n: ++nonce });
     } catch (error) {
-      notify(error.message, 'error');
+      if (request === openRequestSequence.current) notify(error.message, 'error');
+    } finally {
+      if (request === openRequestSequence.current) setOpeningItem(null);
     }
   };
-  const openNew = (prefill = {}) => setEditing({ key: null, item: { i: '', h: {}, ...prefill }, n: ++nonce });
+  const openNew = (prefill = {}) => {
+    openRequestSequence.current += 1;
+    setOpeningItem(null);
+    setEditing({ key: null, item: { i: '', h: {}, ...prefill }, n: ++nonce });
+  };
 
   const applySaved = ({ meta }) => setDb(prev => ({ ...prev, ...meta }));
   const applyDeleted = meta => setDb(prev => ({ ...prev, ...meta }));
@@ -272,6 +288,15 @@ function AuthenticatedApp({ user, onLogout }) {
         {activeView === 'users' && <UserManagementView user={user} notify={notify} />}
         {activeView === 'none' && <div className="p-8 text-sm text-zinc-400">{t('To konto nie ma przypisanych uprawnień do żadnego widoku.')}</div>}
       </main>
+
+      {openingItem && (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-40 flex items-center justify-center bg-black/40">
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-300 shadow-xl">
+            <Loader2 className="animate-spin text-indigo-300" size={17} />
+            {t('Loading material…')} <span className="font-mono text-zinc-100">{openingItem}</span>
+          </div>
+        </div>
+      )}
 
       {editing && db && can('materials.write') && (
         <RecordEditor key={editing.n} editing={editing} notify={notify}

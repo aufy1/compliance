@@ -16,17 +16,22 @@ export default function DocumentsView({ canWrite, notify }) {
   const [pendingFile, setPendingFile] = useState(null);
   const [editingDocument, setEditingDocument] = useState(null);
   const [formBusy, setFormBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const [deletingId, setDeletingId] = useState(null);
   const [formError, setFormError] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState({ type: 'all', date: 'all', linked: 'all' });
 
   const refresh = async () => {
+    setRefreshing(true);
     setError('');
     try {
       setDocuments((await api.documents()).documents);
     } catch (cause) {
       setError(cause.message);
       setDocuments([]);
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -39,7 +44,8 @@ export default function DocumentsView({ canWrite, notify }) {
           setError(cause.message);
           setDocuments([]);
         }
-      });
+      })
+      .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
   }, []);
 
@@ -115,6 +121,7 @@ export default function DocumentsView({ canWrite, notify }) {
       file: documentName(document.n),
       count: document.materials.length,
     }))) return;
+    setDeletingId(document.i);
     try {
       await api.deleteDocument(document.i);
       setDocuments(current => current.filter(item => item.i !== document.i));
@@ -122,6 +129,8 @@ export default function DocumentsView({ canWrite, notify }) {
       notify(t('Deleted document {file}', { file: documentName(document.n) }));
     } catch (cause) {
       setError(cause.message);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -138,7 +147,9 @@ export default function DocumentsView({ canWrite, notify }) {
           <h1 className="text-xl font-semibold text-white">{t('PDF document library')}</h1>
           <p className="mt-1 text-sm text-zinc-400">{t('Manage reusable PDFs and search by document or linked material.')}</p>
         </div>
-        <button type="button" onClick={refresh} className={btnGhost}><RefreshCw size={14} />{t('Refresh')}</button>
+        <button type="button" onClick={refresh} className={btnGhost} disabled={refreshing}>
+          {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{t('Refresh')}
+        </button>
         {canWrite && <input ref={fileRef} type="file" accept=".pdf,application/pdf" hidden onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = '';
@@ -220,7 +231,9 @@ export default function DocumentsView({ canWrite, notify }) {
                 <a className="rounded p-2 text-zinc-400 hover:text-white" href={api.documentUrl(document.i)} target="_blank" rel="noreferrer" aria-label={t('Open PDF')}><ExternalLink size={15} /></a>
                 {canWrite && <>
                   <button type="button" className="rounded p-2 text-zinc-400 hover:text-white" onClick={() => { setEditingDocument(document); setFormError(''); }} aria-label={t('Edit document')} title={t('Edit document')}><Pencil size={15} /></button>
-                  <button type="button" className="rounded p-2 text-zinc-400 hover:text-red-300" onClick={() => remove(document)} aria-label={t('Delete document')} title={t('Delete document')}><Trash2 size={15} /></button>
+                  <button type="button" className="rounded p-2 text-zinc-400 hover:text-red-300 disabled:opacity-50" onClick={() => remove(document)} disabled={deletingId !== null} aria-label={t('Delete document')} title={t('Delete document')}>
+                    {deletingId === document.i ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                  </button>
                 </>}
               </li>
             ))}

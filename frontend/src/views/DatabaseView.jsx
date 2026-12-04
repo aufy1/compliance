@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ClipboardList, Database, Filter,
-  PenLine, Pencil, Plus, Search, Trash2, X,
+  Loader2, PenLine, Pencil, Plus, Search, Trash2, X,
 } from 'lucide-react';
 import { BY_ID } from '../lib/substances.js';
 import { SRCL, UL, cx, fold } from '../lib/utils.js';
@@ -64,7 +64,7 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
   const filterPopupRef = useRef(null);
   const [page, setPage] = useState(0);
   const [pageData, setPageData] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const dq = useDeferredValue(q);
   useEffect(() => {
@@ -398,7 +398,14 @@ export default function DatabaseView({ db, reloadSequence, onEdit, onDelete, onN
                   </td>
                 </tr>
               ))}
-              {!view.length && (
+              {loading && !pageData && (
+                <tr>
+                  <td colSpan={8} role="status" className="px-3 py-10 text-center text-zinc-400">
+                    <span className="inline-flex items-center gap-2"><Loader2 size={15} className="animate-spin" />{t('Wczytywanie…')}</span>
+                  </td>
+                </tr>
+              )}
+              {!view.length && !loading && !loadError && (
                 <tr><td colSpan={8} className="px-3 py-10 text-center text-zinc-500">
                   <Database size={22} className="mx-auto mb-2 text-zinc-700" />
                   {t('Brak rekordów dla wybranych filtrów.')}

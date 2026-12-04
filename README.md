@@ -37,6 +37,8 @@ Compose runs PostgreSQL (`compl-postgres`), FastAPI (`compl-backend`), the Vite 
 
 On first startup, existing material, PPWR, PDF metadata, and material-document link JSON files in `./rcd-data` are imported transactionally into PostgreSQL. The source files are left untouched; existing database rows are never overwritten by the import. Existing PPWR-attached PDFs are migrated automatically to the shared document library on first access. Application records and document metadata are persisted in PostgreSQL; PDF bytes and compressed PostgreSQL backups remain in `./rcd-data`. PDF downloads go through the authenticated API.
 
+Application data is stored relationally in PostgreSQL: materials use typed columns, with aliases, substances, missing-data flags, exemptions, and notes in child tables. PPWR items, packaging stages, PDF metadata, and material-document links each have dedicated tables and foreign keys. Before deploying the schema upgrade, create a manual PostgreSQL backup. On upgrade, the old `app_json` rows are converted and verified in one transaction; the old table is dropped only if every store passes verification, otherwise PostgreSQL rolls the migration back. The API and JSON/ZIP import/export formats remain compatible; JSON is used as an interchange format, not as the database's primary storage.
+
 Write requests are recorded in PostgreSQL's `app_audit_log` (actor, route, HTTP method/status, timestamp, and client IP; request bodies and credentials are not stored). Users with `audit.read` can review recent entries in **Operation log** or at `GET /api/audit?limit=100` (1–500 entries).
 
 Authentication currently uses the local account behind a provider interface. Active Directory/LDAP or OIDC is not enabled until its directory/identity-provider details are available. The initial local account is not deleted or replaced on later starts.
@@ -105,7 +107,7 @@ Record schema: `i` ITEM, `d` description, `a` status, `sup` supplier, `r` RoHS, 
 `h` substances `{ id: [source d|o|i|p, evidence] }`, `ex` RoHS exemptions, `u` missing data (`rohs|svhc|pfas|pip`),
 `al` aliases, `w` notes, `dup` number of duplicates in the CSV, `mod` date of manual change, `updatedBy` username of the last authenticated editor.
 
-PPWR data is stored separately in PostgreSQL as JSONB. Its compact format is:
+PPWR data is stored separately in related PostgreSQL tables. Its compact JSON interchange format is:
 
 ```json
 {"items":{"ITEM":{"t":"box","w":12.5,"m":"Manufacturer","s":["p","s"],"h":"c"}}}
@@ -113,4 +115,4 @@ PPWR data is stored separately in PostgreSQL as JSONB. Its compact format is:
 
 PPWR fields: `t` packaging type, `w` packaging weight in grams, `m` manufacturer (MFG), `s` packaging stages (`p` primary, `s` secondary, `t` tertiary/grouped transport; multiple values are allowed), and `h` heavy-metals compliance (`u` not assessed, `c` compliant, `n` non-compliant). PDFs are independent of PPWR.
 
-The shared PDF document catalog and material links are stored as JSONB in PostgreSQL. Document types include RCD, PPWR, RoHS, REACH, CA Prop 65, TSCA, PFAS, Specification (Specyfikacja), Drawing (Rysunek), and FMD; `dt` is the optional declaration date. PDF bytes remain in `rcd-data/documents/UUID.pdf`; ZIP backups include the database JSON exports and every PDF.
+The shared PDF document catalog and material links are stored in PostgreSQL tables with foreign-key relationships. Document types include RCD, PPWR, RoHS, REACH, CA Prop 65, TSCA, PFAS, Specification (Specyfikacja), Drawing (Rysunek), and FMD; `dt` is the optional declaration date. PDF bytes remain in `rcd-data/documents/UUID.pdf`; ZIP backups include the database JSON exports and every PDF.

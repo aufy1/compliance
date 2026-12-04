@@ -16,22 +16,34 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
   const [query, setQuery] = useState('');
   const [pendingFile, setPendingFile] = useState(null);
   const [editingDocument, setEditingDocument] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const loadDocuments = useCallback(() => Promise.all([
+    api.materialDocuments(materialKey),
+    api.documents(),
+  ]), [materialKey]);
+
   const refresh = useCallback(async () => {
-    const [linked, all] = await Promise.all([
-      api.materialDocuments(materialKey),
-      api.documents(),
-    ]);
-    setDocuments(linked.documents);
-    setLibrary(all.documents);
-  }, [materialKey]);
+    setLoading(true);
+    setError('');
+    try {
+      const [linked, all] = await loadDocuments();
+      setDocuments(linked.documents);
+      setLibrary(all.documents);
+    } catch (cause) {
+      setError(cause.message);
+      throw cause;
+    } finally {
+      setLoading(false);
+    }
+  }, [loadDocuments]);
 
   useEffect(() => {
     if (!materialKey) return undefined;
     let active = true;
-    Promise.all([api.materialDocuments(materialKey), api.documents()])
+    loadDocuments()
       .then(([linked, all]) => {
         if (!active) return;
         setDocuments(linked.documents);
@@ -39,9 +51,10 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
       })
       .catch(cause => {
         if (active) setError(cause.message);
-      });
+      })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [materialKey, refresh]);
+  }, [materialKey, loadDocuments]);
 
   useEffect(() => {
     if (!materialKey) return undefined;
@@ -144,6 +157,7 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
   return (
     <div className="space-y-3">
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {loading && <p role="status" className="flex items-center gap-2 text-[11px] text-zinc-400"><Loader2 size={13} className="animate-spin" />{t('Loading documents…')}</p>}
       <div className="relative">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
         <input
@@ -155,7 +169,7 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
         />
       </div>
       {query.trim() ? (
-        options.length ? (
+        loading ? null : options.length ? (
           <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
             {options.map(document => (
               <li key={document.i} className="flex items-center gap-2 px-3 py-2 text-xs">
@@ -175,7 +189,7 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
               </li>
             ))}
           </ul>
-        ) : (
+        ) : error ? null : (
           <p className="text-[11px] text-zinc-500">{t('No documents match your search.')}</p>
         )
       ) : (
@@ -220,9 +234,9 @@ export default function MaterialDocuments({ materialKey, canWrite, notify }) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !loading && !error ? (
         <p className="text-[11px] text-zinc-600">{t('No documents linked to this material.')}</p>
-      )}
+      ) : null}
       {canWrite && (pendingFile || editingDocument) && (
         <DocumentFormModal
           key={editingDocument?.i || pendingFile.name}

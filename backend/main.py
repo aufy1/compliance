@@ -737,6 +737,20 @@ def write_database(database: dict) -> None:
     write_json_file(DATABASE_FILE, database)
 
 
+def persist_material_change(
+    database: dict, key: str, old_key: str | None = None
+) -> None:
+    normalize_material_keys(database)
+    if storage.postgres_enabled():
+        storage.write_material(
+            get_items(database)[key],
+            metadata=database,
+            old_key=old_key,
+        )
+        return
+    write_database(database)
+
+
 def write_json_file(path: Path, database: dict) -> None:
     if storage.postgres_enabled():
         storage.write_json(path.name, database)
@@ -2229,7 +2243,7 @@ async def create_item(request: Request) -> dict:
         items[key] = saved_item
         database["updated"] = utc_now()
         database["n"] = len(items)
-        write_database(database)
+        persist_material_change(database, key)
         return {"key": key, "item": saved_item, "meta": get_meta(database)}
 
 
@@ -2266,7 +2280,7 @@ async def update_item(key: str, request: Request) -> dict:
         items[new_key] = saved_item
         database["updated"] = utc_now()
         database["n"] = len(items)
-        write_database(database)
+        persist_material_change(database, new_key, old_key=key)
         if new_key != key:
             rename_ppwr_item(key, new_key)
             document_links = _read_document_links()
@@ -2308,7 +2322,10 @@ def delete_item(key: str) -> dict:
         del items[key]
         database["updated"] = utc_now()
         database["n"] = len(items)
-        write_database(database)
+        if storage.postgres_enabled():
+            storage.delete_material(key, database)
+        else:
+            write_database(database)
         remove_ppwr_item(key)
         document_links = _read_document_links()
         if document_links["items"].pop(key, None) is not None:
