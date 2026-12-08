@@ -34,7 +34,7 @@ SEED_FILE = Path(
 )
 BACKUP_KEEP = max(1, int(os.environ.get("BACKUP_KEEP", "30")))
 MAX_BODY_BYTES = 64 * 1024 * 1024
-MAX_PDF_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_PDF_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_BACKUP_PDF_BYTES = 20 * 1024 * 1024
 MAX_BACKUP_ZIP_BYTES = 100 * 1024 * 1024
 MAX_BACKUP_UNPACKED_BYTES = 300 * 1024 * 1024
@@ -1866,10 +1866,10 @@ async def upload_document(
         raise HTTPException(415, "Dozwolone są wyłącznie pliki PDF.")
     content_length = request.headers.get("content-length")
     if content_length and int(content_length) > MAX_PDF_UPLOAD_BYTES:
-        raise HTTPException(413, "Plik PDF przekracza limit 5 MB.")
+        raise HTTPException(413, "Plik PDF przekracza limit 15 MB.")
     content = await request.body()
     if len(content) > MAX_PDF_UPLOAD_BYTES:
-        raise HTTPException(413, "Plik PDF przekracza limit 5 MB.")
+        raise HTTPException(413, "Plik PDF przekracza limit 15 MB.")
     if not content.startswith(b"%PDF-"):
         raise HTTPException(400, "Plik nie ma prawidłowego nagłówka PDF.")
     name = Path(filename.replace("\\", "/")).name.strip()

@@ -148,6 +148,11 @@ def _upgrade_material_substances(connection) -> None:
             f"{missing_values} rows have no source or evidence."
         )
 
+    if has_legacy_details:
+        connection.execute(
+            "ALTER TABLE app_material_substances DROP COLUMN details"
+        )
+
     connection.execute(
         "ALTER TABLE app_material_substances ALTER COLUMN source SET NOT NULL"
     )

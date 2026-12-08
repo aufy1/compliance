@@ -185,17 +185,26 @@ class RelationalStorageTests(unittest.TestCase):
                     bootstrap_password_hash="test-hash",
                 )
 
+                updated_item = {
+                    "i": "ITEM1",
+                    "h": {"pvc": ["d", "PVC/Sb2O3 = 1"]},
+                }
+                storage.write_material(
+                    updated_item,
+                    {"items": {"ITEM1": updated_item}},
+                )
+
             with original_connect() as connection:
                 connection.execute(f'SET search_path TO "{schema}"')
                 migrated = connection.execute(
                     """
                     SELECT source, evidence
                     FROM app_material_substances
-                    WHERE material_key = 'ITEM1' AND substance_id = 'cu'
+                    WHERE material_key = 'ITEM1' AND substance_id = 'pvc'
                     """
                 ).fetchone()
 
-            self.assertEqual(migrated, ("legacy source", "legacy evidence"))
+            self.assertEqual(migrated, ("d", "PVC/Sb2O3 = 1"))
         finally:
             with original_connect() as connection:
                 connection.execute(f'DROP SCHEMA "{schema}" CASCADE')

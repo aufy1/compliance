@@ -150,7 +150,7 @@ class MaterialKeyNormalizationTests(unittest.TestCase):
         stored = json.loads(self.database_file.read_text(encoding="utf-8"))
         self.assertEqual(list(stored["items"]), ["B954033 GE321"])
 
-    def test_upload_document_rejects_files_over_five_megabytes(self):
+    def test_upload_document_rejects_files_over_fifteen_megabytes(self):
         request = Request(
             b"%PDF-" + b"x" * main.MAX_PDF_UPLOAD_BYTES,
             headers={

@@ -76,8 +76,8 @@ export default function DocumentsView({ canWrite, notify }) {
       setError(t('Only PDF files can be attached.'));
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError(t('PDF files must be 5 MB or smaller.'));
+    if (file.size > 15 * 1024 * 1024) {
+      setError(t('PDF files must be 15 MB or smaller.'));
       return;
     }
     setError('');
